@@ -20,9 +20,9 @@ RUN apk add --no-cache ca-certificates caddy jq openssl
 COPY --from=fetch /usr/local/bin/xray /usr/local/bin/xray
 COPY --from=fetch /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY common/ /opt/proxy/common/
-COPY vless-ws/www/ /opt/proxy/vless-ws/www/
-COPY vless-ws/LICENSE.masque-generator /opt/proxy/vless-ws/LICENSE.masque-generator
-COPY vless-ws/entrypoint.sh /opt/proxy/vless-ws/entrypoint.sh
+COPY vless/www/ /opt/proxy/vless/www/
+COPY vless/LICENSE.masque-generator /opt/proxy/vless/LICENSE.masque-generator
+COPY vless/entrypoint.sh /opt/proxy/vless/entrypoint.sh
 VOLUME /data
 EXPOSE 8080/tcp
-ENTRYPOINT ["sh", "/opt/proxy/vless-ws/entrypoint.sh"]
+ENTRYPOINT ["sh", "/opt/proxy/vless/entrypoint.sh"]

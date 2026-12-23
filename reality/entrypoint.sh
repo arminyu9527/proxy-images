@@ -78,7 +78,7 @@ sing-box check -c "$CONFIG_FILE"
 CERT_SHA256=$(cert_sha256)
 [ -n "$CERT_SHA256" ] || die "cannot read certificate fingerprint"
 {
-  echo "=== reality-hy2 ==="
+  echo "=== reality ==="
   echo "certificate sha256 (pinned by the links below): $CERT_SHA256"
   print_hint
   echo

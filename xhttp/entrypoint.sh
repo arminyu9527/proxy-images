@@ -45,7 +45,7 @@ CERT_SHA256=$(cert_sha256)
 [ -n "$CERT_SHA256" ] || die "cannot read certificate fingerprint"
 PATH_ENC=$(printf '%s' "$XHTTP_PATH" | sed 's|/|%2F|g')
 {
-  echo "=== xhttp-tls ==="
+  echo "=== xhttp ==="
   echo "certificate sha256 (pinned by the link below): $CERT_SHA256"
   print_hint
   echo

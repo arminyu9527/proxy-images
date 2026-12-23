@@ -6,18 +6,18 @@ on:
       image:
         description: Image to build
         type: choice
-        options: [all, reality-hy2, xhttp-tls, vless-ws]
+        options: [all, reality, xhttp, vless]
         default: all
       singbox_version:
-        description: sing-box version without "v" (latest = newest release); used by reality-hy2
+        description: sing-box version without "v" (latest = newest release); used by reality
         type: string
         default: latest
       xray_version:
-        description: Xray-core version without "v" (latest = newest release); used by xhttp-tls and vless-ws
+        description: Xray-core version without "v" (latest = newest release); used by xhttp and vless
         type: string
         default: latest
       cloudflared_version:
-        description: cloudflared version (latest = newest release); used by vless-ws
+        description: cloudflared version (latest = newest release); used by vless
         type: string
         default: latest
 
@@ -50,18 +50,18 @@ jobs:
             printf '%s' "$v"
           }
           items=()
-          if [ "$IMAGE" = all ] || [ "$IMAGE" = reality-hy2 ]; then
+          if [ "$IMAGE" = all ] || [ "$IMAGE" = reality ]; then
             v=$(resolve SagerNet/sing-box "$SINGBOX_VERSION")
-            items+=("$(jq -nc --arg v "$v" '{image: "reality-hy2", version: $v, build_args: "CORE_VERSION=\($v)"}')")
+            items+=("$(jq -nc --arg v "$v" '{image: "reality", version: $v, build_args: "CORE_VERSION=\($v)"}')")
           fi
-          if [ "$IMAGE" = all ] || [ "$IMAGE" = xhttp-tls ]; then
+          if [ "$IMAGE" = all ] || [ "$IMAGE" = xhttp ]; then
             v=$(resolve XTLS/Xray-core "$XRAY_VERSION")
-            items+=("$(jq -nc --arg v "$v" '{image: "xhttp-tls", version: $v, build_args: "CORE_VERSION=\($v)"}')")
+            items+=("$(jq -nc --arg v "$v" '{image: "xhttp", version: $v, build_args: "CORE_VERSION=\($v)"}')")
           fi
-          if [ "$IMAGE" = all ] || [ "$IMAGE" = vless-ws ]; then
+          if [ "$IMAGE" = all ] || [ "$IMAGE" = vless ]; then
             v=$(resolve XTLS/Xray-core "$XRAY_VERSION")
             c=$(resolve cloudflare/cloudflared "$CLOUDFLARED_VERSION")
-            items+=("$(jq -nc --arg v "$v" --arg c "$c" '{image: "vless-ws", version: $v, build_args: "CORE_VERSION=\($v)\nCLOUDFLARED_VERSION=\($c)"}')")
+            items+=("$(jq -nc --arg v "$v" --arg c "$c" '{image: "vless", version: $v, build_args: "CORE_VERSION=\($v)\nCLOUDFLARED_VERSION=\($c)"}')")
           fi
           matrix=$(printf '%s\n' "${items[@]}" | jq -sc '{include: .}')
           echo "$matrix"
@@ -117,11 +117,11 @@ jobs:
           docker exec smoke test -s /data/links.txt
 
       - name: Smoke test (certificate)
-        if: matrix.image != 'vless-ws'
+        if: matrix.image != 'vless'
         run: docker exec smoke test -s /data/cert/server.crt
 
-      - name: Smoke test (vless-ws HTTP)
-        if: matrix.image == 'vless-ws'
+      - name: Smoke test (vless HTTP)
+        if: matrix.image == 'vless'
         run: |
           docker exec smoke wget -qO- http://127.0.0.1:8080/ | grep -q 'MASQUE Config Generator'
           docker exec smoke sh -c '. /data/state.env; wget -qS -O /dev/null "http://127.0.0.1:8080$WS_PATH" 2>&1 | grep -q "HTTP/1.1 400"'
