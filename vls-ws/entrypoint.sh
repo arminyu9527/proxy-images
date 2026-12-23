@@ -10,7 +10,7 @@ XRAY_PORT="${XRAY_PORT:-10000}"
 CLOUDFLARED="${CLOUDFLARED:-off}"
 PUBLIC_PORT="${PUBLIC_PORT:-443}"
 PUBLIC_TLS="${PUBLIC_TLS:-1}"
-WWW_DIR="$ROOT/vless/www"
+WWW_DIR="$ROOT/vls-ws/www"
 CADDYFILE="$DATA_DIR/Caddyfile"
 CF_LOG=/tmp/cloudflared.log
 
@@ -120,7 +120,7 @@ if [ "$CLOUDFLARED" = quick ]; then
 fi
 
 {
-  echo "=== vless ==="
+  echo "=== vls-ws ==="
   echo "HTTP listener: tcp/$PORT (static page on /, VLESS+WS on $WS_PATH)"
   if [ "$CLOUDFLARED" = quick ]; then
     echo "cloudflared quick tunnel: https://$QUICK_HOST (changes on every restart)"

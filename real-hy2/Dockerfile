@@ -12,7 +12,7 @@ FROM alpine:3.25
 RUN apk add --no-cache ca-certificates flock jq openssl
 COPY --from=fetch /usr/local/bin/sing-box /usr/local/bin/sing-box
 COPY common/ /opt/proxy/common/
-COPY reality/entrypoint.sh /opt/proxy/reality/entrypoint.sh
+COPY real-hy2/entrypoint.sh /opt/proxy/real-hy2/entrypoint.sh
 VOLUME /data
 EXPOSE 443/tcp 443/udp
-ENTRYPOINT ["sh", "/opt/proxy/reality/entrypoint.sh"]
+ENTRYPOINT ["sh", "/opt/proxy/real-hy2/entrypoint.sh"]

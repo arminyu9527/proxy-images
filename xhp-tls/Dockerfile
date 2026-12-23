@@ -13,7 +13,7 @@ FROM alpine:3.25
 RUN apk add --no-cache ca-certificates flock jq openssl
 COPY --from=fetch /usr/local/bin/xray /usr/local/bin/xray
 COPY common/ /opt/proxy/common/
-COPY xhttp/entrypoint.sh /opt/proxy/xhttp/entrypoint.sh
+COPY xhp-tls/entrypoint.sh /opt/proxy/xhp-tls/entrypoint.sh
 VOLUME /data
 EXPOSE 8443/tcp
-ENTRYPOINT ["sh", "/opt/proxy/xhttp/entrypoint.sh"]
+ENTRYPOINT ["sh", "/opt/proxy/xhp-tls/entrypoint.sh"]
