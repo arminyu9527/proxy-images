@@ -1,22 +1,24 @@
 # proxy-images
 
-两个多架构（linux/amd64 + linux/arm64）代理镜像，通过 GitHub Actions 手动触发构建并发布到 GHCR（`ghcr.io/<owner>/`）。
+三个多架构（linux/amd64 + linux/arm64）代理镜像，通过 GitHub Actions 手动触发构建并发布到 GHCR（`ghcr.io/<owner>/`）。
 
 | 镜像 | 核心 | 协议 | 默认端口 |
 | --- | --- | --- | --- |
 | `reality-hy2` | sing-box | VLESS + Vision + Reality；Hysteria2 | TCP 443（Reality）、UDP 443（Hysteria2） |
 | `xhttp-tls` | Xray-core（≥ 26.2） | VLESS + XHTTP + TLS | TCP 8443 |
+| `vless-ws` | Xray-core（≥ 26）+ Caddy + 可选 cloudflared | VLESS + WebSocket（明文 HTTP，TLS 由平台/Cloudflare 提供）+ 静态页面 | TCP 8080（HTTP） |
 
-sing-box 没有 XHTTP 传输，所以 `xhttp-tls` 使用 Xray。Hysteria2 与 XHTTP+TLS 需要证书，两个镜像共用同一份自签名证书生成脚本（`common/gen-cert.sh`），容器首次启动时生成，私钥不进镜像。
+sing-box 没有 XHTTP 传输，所以 `xhttp-tls` 使用 Xray。Hysteria2 与 XHTTP+TLS 需要证书，这两个镜像共用同一份自签名证书生成脚本（`common/gen-cert.sh`），容器首次启动时生成，私钥不进镜像。`vless-ws` 不生成证书，适合只能暴露 HTTP 端口的平台。
 
 ## 发布
 
 1. 把仓库推到 GitHub（workflow 文件必须在默认分支才能手动触发）。
 2. Actions → “Build and publish images” → Run workflow。参数：
-   - `image`：`both`（默认）/ `reality-hy2` / `xhttp-tls`
-   - `singbox_version`：不带 `v` 的版本号，`latest` 为最新 release
-   - `xray_version`：不带 `v` 的版本号，`latest` 为最新 release
-3. 每个镜像先构建 amd64 并启动烟测（容器必须在运行、日志含 `vless://` 链接、证书已生成），通过后才构建并推送 amd64+arm64。镜像 tag：`latest` 与核心版本号。
+   - `image`：`all`（默认，三个都构建）/ `reality-hy2` / `xhttp-tls` / `vless-ws`
+   - `singbox_version`：不带 `v` 的版本号，`latest` 为最新 release（reality-hy2 用）
+   - `xray_version`：不带 `v` 的版本号，`latest` 为最新 release（xhttp-tls、vless-ws 用）
+   - `cloudflared_version`：`latest` 或具体版本号如 `2026.12.2`（vless-ws 用）
+3. 每个镜像先构建 amd64 并启动烟测（容器必须在运行、日志含 `vless://` 链接、`/data/links.txt` 非空；reality-hy2/xhttp-tls 另检查证书已生成；vless-ws 另检查静态页能打开、WS 路径由 Xray 应答），通过后才构建并推送 amd64+arm64。镜像 tag：`latest` 与核心版本号（vless-ws 用 Xray 版本号）。
 4. 首次发布后包默认私有；需要匿名拉取时，在 GitHub 的包设置里改为 Public。
 
 ## 运行
@@ -33,14 +35,44 @@ docker run -d --name xhttp-tls --restart unless-stopped \
   ghcr.io/<owner>/xhttp-tls:latest
 ```
 
-启动日志（以及 `/data/links.txt`）会打印可直接导入客户端的分享链接。
+启动日志（以及 `/data/links.txt`）会打印可直接导入客户端的分享链接。`vless-ws` 的运行方式见下一节。
+
+## vless-ws：只能暴露 HTTP 端口的平台 / cloudflared
+
+一个容器里三个进程：Xray（VLESS+WS，只监听 `127.0.0.1`）、Caddy（唯一对外的 HTTP 监听，`PORT`，默认 8080：`/` 返回静态页面，随机 WS 路径转发给 Xray，其它路径 404）、可选的 cloudflared。容器自己不做 TLS、不开 UDP；任何一个进程退出，容器就整体退出（交给平台/`--restart` 重启）。静态页面来自 [DarknessShade/Masque-Generator](https://github.com/DarknessShade/Masque-Generator)（MIT，固定提交 `c970f21`，许可证见 `vless-ws/LICENSE.masque-generator`）。
+
+`CLOUDFLARED` 三种取值：
+
+| 值 | 行为 |
+| --- | --- |
+| `off`（默认） | 不启动 cloudflared。平台把 HTTPS 反代到容器的 `PORT`；`SERVER_ADDR` 填平台给的域名，链接默认 `443` + TLS（可用 `PUBLIC_PORT` / `PUBLIC_TLS=0` 改） |
+| `token` | 命名隧道。设置 `CF_TUNNEL_TOKEN`；在 Cloudflare Zero Trust 里给该隧道加 Public Hostname，服务填 `http://localhost:<PORT>`；`SERVER_ADDR` 填该 Hostname |
+| `quick` | 免账号的 quick tunnel，无需开放任何端口。日志里打印 `https://<随机>.trycloudflare.com`，分享链接自动使用该域名（443 + TLS）；域名每次重启都会变，且 Cloudflare 对其不提供 SLA |
+
+```sh
+# 平台终结 TLS（容器只监听 $PORT）
+docker run -d --name vless-ws --restart unless-stopped -p 8080:8080 \
+  -e SERVER_ADDR=<平台分配的域名> -v vless-ws-data:/data \
+  ghcr.io/<owner>/vless-ws:latest
+# cloudflared quick tunnel
+docker run -d --name vless-ws --restart unless-stopped \
+  -e CLOUDFLARED=quick -v vless-ws-data:/data \
+  ghcr.io/<owner>/vless-ws:latest
+# cloudflared 命名隧道
+docker run -d --name vless-ws --restart unless-stopped \
+  -e CLOUDFLARED=token -e CF_TUNNEL_TOKEN=<token> -e SERVER_ADDR=<隧道公网域名> -v vless-ws-data:/data \
+  ghcr.io/<owner>/vless-ws:latest
+docker logs vless-ws
+```
+
+Xray 26 对 WebSocket 传输每次启动会打印一条“已弃用、可能被移除”的警告；功能正常，镜像 tag 固定了 Xray 版本，已发布的镜像不受影响。
 
 ## 环境变量
 
 | 变量 | 适用镜像 | 默认值 / 说明 |
 | --- | --- | --- |
-| `SERVER_ADDR` | 两者 | 仅用于生成分享链接，默认 `YOUR_SERVER_IP`；IPv6 需自带方括号 |
-| `UUID` | 两者 | VLESS 用户 UUID；未设置则随机生成 |
+| `SERVER_ADDR` | 全部 | 仅用于生成分享链接，默认 `YOUR_SERVER_IP`；IPv6 需自带方括号；vless-ws 的 `quick` 模式忽略它 |
+| `UUID` | 全部 | VLESS 用户 UUID；未设置则随机生成 |
 | `SHORT_ID` | reality-hy2 | Reality short id（1–8 字节十六进制）；未设置则随机生成 |
 | `HY2_PASSWORD` | reality-hy2 | Hysteria2 密码；未设置则随机生成 |
 | `REALITY_PRIVATE_KEY` + `REALITY_PUBLIC_KEY` | reality-hy2 | 必须同时设置；未设置则随机生成密钥对 |
@@ -48,15 +80,21 @@ docker run -d --name xhttp-tls --restart unless-stopped \
 | `REALITY_PORT` / `HY2_PORT` | reality-hy2 | 默认 `443` / `443`（TCP 与 UDP 互不冲突） |
 | `XHTTP_PORT` | xhttp-tls | 默认 `8443` |
 | `XHTTP_PATH` | xhttp-tls | 以 `/` 开头；未设置则随机生成 |
-| `LISTEN_ADDR` | 两者 | 默认 `::`；容器不支持 IPv6 绑定时设为 `0.0.0.0` |
-| `LOG_LEVEL` | 两者 | reality-hy2 默认 `warn`；xhttp-tls 默认 `warning` |
-| `CERT_CN` | 两者 | 证书 CN，默认 `localhost` |
-| `CERT_SAN` | 两者 | 额外 SAN，如 `DNS:a.com,IP:1.2.3.4` |
-| `CERT_DAYS` | 两者 | 证书有效天数，默认 `3650` |
+| `PORT` | vless-ws | Caddy 对外 HTTP 端口，默认 `8080` |
+| `XRAY_PORT` | vless-ws | Xray 内部端口（仅 127.0.0.1），默认 `10000`，必须不同于 `PORT` |
+| `WS_PATH` | vless-ws | WebSocket 路径，以 `/` 开头且至少一个字符；未设置则随机生成 |
+| `CLOUDFLARED` | vless-ws | `off`（默认）/ `token` / `quick` |
+| `CF_TUNNEL_TOKEN` | vless-ws | `CLOUDFLARED=token` 时必填；只通过环境变量交给 cloudflared，不写入 `/data` |
+| `PUBLIC_PORT` / `PUBLIC_TLS` | vless-ws | 分享链接里的端口与是否 TLS，默认 `443` / `1`；`quick` 模式忽略 |
+| `LISTEN_ADDR` | reality-hy2、xhttp-tls | 默认 `::`；容器不支持 IPv6 绑定时设为 `0.0.0.0`。vless-ws 不使用 |
+| `LOG_LEVEL` | 全部 | reality-hy2 默认 `warn`；xhttp-tls、vless-ws 默认 `warning` |
+| `CERT_CN` | reality-hy2、xhttp-tls | 证书 CN，默认 `localhost` |
+| `CERT_SAN` | reality-hy2、xhttp-tls | 额外 SAN，如 `DNS:a.com,IP:1.2.3.4` |
+| `CERT_DAYS` | reality-hy2、xhttp-tls | 证书有效天数，默认 `3650` |
 
 未设置的 UUID / 密钥 / 路径在首次启动时随机生成并保存在 `/data/state.env`，所以必须挂卷 `/data`，重建容器后才能保持不变。环境变量优先于 state 文件。
 
-## 证书
+## 证书（reality-hy2、xhttp-tls）
 
 - 自签 ECDSA P-256，首次启动生成于 `/data/cert`（`server.crt` / `server.key`）。
 - 客户端必须钉证书指纹，日志与分享链接里已带：VLESS 用 `pcs`，Hysteria2 用 `pinSHA256`。不能用 `allowInsecure`（Xray ≥ 26.2 已删除）。
@@ -67,4 +105,5 @@ docker run -d --name xhttp-tls --restart unless-stopped \
 ## 安全说明
 
 - 服务端会拦截目的地为私网/保留地址的流量：sing-box 用显式 `ip_is_private` 规则（先解析域名再判断）；Xray 26 的 freedom 出站对 VLESS 入站默认拦截私网，因此需要 Xray ≥ 26。
+- vless-ws：Xray 只监听 `127.0.0.1`，外部只能经 Caddy 的 WS 路径访问；认证靠 UUID，WS 路径只是隐藏入口。
 - 容器以 root 运行，以便绑定 443。
