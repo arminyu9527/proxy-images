@@ -12,6 +12,10 @@ if [ -n "${CERT_SAN:-}" ]; then
 fi
 
 mkdir -p "$CERT_DIR"
+# Fast path before taking the lock: an existing (or user-supplied, possibly read-only) pair needs no lock file.
+if [ -s "$CERT_FILE" ] && [ -s "$KEY_FILE" ]; then
+  exit 0
+fi
 (
   flock 9
   if [ -s "$CERT_FILE" ] && [ -s "$KEY_FILE" ]; then
@@ -22,17 +26,20 @@ mkdir -p "$CERT_DIR"
     san="$san,$CERT_SAN"
   fi
   tmp=$(mktemp -d "$CERT_DIR/.gen.XXXXXX")
-  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -sha256 \
+  trap 'rm -rf "$tmp"' EXIT
+  if ! out=$(openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -sha256 \
     -days "$CERT_DAYS" -subj "/CN=$CERT_CN" \
     -addext "subjectAltName=$san" \
     -addext "basicConstraints=critical,CA:FALSE" \
     -addext "keyUsage=critical,digitalSignature" \
     -addext "extendedKeyUsage=serverAuth" \
-    -keyout "$tmp/server.key" -out "$tmp/server.crt" 2>/dev/null
+    -keyout "$tmp/server.key" -out "$tmp/server.crt" 2>&1); then
+    echo "$out" >&2
+    die "cannot generate certificate"
+  fi
   chmod 600 "$tmp/server.key"
   chmod 644 "$tmp/server.crt"
   mv "$tmp/server.key" "$KEY_FILE"
   mv "$tmp/server.crt" "$CERT_FILE"
-  rmdir "$tmp"
   echo "generated self-signed certificate: $CERT_FILE" >&2
 ) 9>"$CERT_DIR/.lock"
