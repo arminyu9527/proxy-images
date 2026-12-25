@@ -6,12 +6,15 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
 LOG_LEVEL="${LOG_LEVEL:-warning}"
 XHTTP_PORT="${XHTTP_PORT:-8443}"
+PUBLIC_PORT="${PUBLIC_PORT:-443}"
+PUBLIC_TLS="${PUBLIC_TLS:-1}"
 
 check_regex LOG_LEVEL '^(debug|info|warning|error|none)$'
 check_port XHTTP_PORT
+check_port PUBLIC_PORT
+check_regex PUBLIC_TLS '^[01]$'
 
 init_state
-sh "$ROOT/common/gen-cert.sh"
 
 new_path() { printf '/%s' "$(openssl rand -hex 8)"; }
 
@@ -23,16 +26,14 @@ check_regex XHTTP_PATH '^/[A-Za-z0-9._~/-]*$'
 
 jq -n \
   --arg level "$LOG_LEVEL" --arg listen "$LISTEN_ADDR" --argjson port "$XHTTP_PORT" \
-  --arg uuid "$UUID" --arg path "$XHTTP_PATH" \
-  --arg crt "$CERT_FILE" --arg key "$KEY_FILE" '
+  --arg uuid "$UUID" --arg path "$XHTTP_PATH" '
 {
   log: {loglevel: $level},
   inbounds: [{
     tag: "vless-xhttp", listen: $listen, port: $port, protocol: "vless",
     settings: {clients: [{id: $uuid}], decryption: "none"},
     streamSettings: {
-      network: "xhttp", security: "tls",
-      tlsSettings: {alpn: ["h2", "http/1.1"], certificates: [{certificateFile: $crt, keyFile: $key}]},
+      network: "xhttp", security: "none",
       xhttpSettings: {path: $path, mode: "auto"}
     }
   }],
@@ -41,16 +42,18 @@ jq -n \
 
 xray run -test -c "$CONFIG_FILE" >/dev/null
 
-CERT_SHA256=$(cert_sha256)
-[ -n "$CERT_SHA256" ] || die "cannot read certificate fingerprint"
 PATH_ENC=$(printf '%s' "$XHTTP_PATH" | sed 's|/|%2F|g')
+if [ "$PUBLIC_TLS" = 1 ]; then
+  SEC="security=tls&sni=$SERVER_ADDR&alpn=h2&fp=chrome"
+else
+  SEC="security=none"
+fi
 {
   echo "=== xhp-tls ==="
-  echo "certificate sha256 (pinned by the link below): $CERT_SHA256"
   print_hint
+  echo "VLESS + XHTTP over plain HTTP on tcp/$XHTTP_PORT (no TLS here; terminate TLS in front of it):"
   echo
-  echo "VLESS + XHTTP + TLS (tcp/$XHTTP_PORT):"
-  echo "vless://$UUID@$SERVER_ADDR:$XHTTP_PORT?encryption=none&security=tls&sni=$CERT_CN&alpn=h2&fp=chrome&pcs=$CERT_SHA256&type=xhttp&path=$PATH_ENC&mode=auto#xhttp-tls"
+  echo "vless://$UUID@$SERVER_ADDR:$PUBLIC_PORT?encryption=none&$SEC&type=xhttp&host=$SERVER_ADDR&path=$PATH_ENC&mode=auto#xhttp-tls"
 } | tee "$DATA_DIR/links.txt"
 
 exec xray run -c "$CONFIG_FILE"

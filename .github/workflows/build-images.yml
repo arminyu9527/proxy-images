@@ -117,7 +117,7 @@ jobs:
           docker exec smoke test -s /data/links.txt
 
       - name: Smoke test (certificate)
-        if: matrix.image != 'vls-ws'
+        if: matrix.image == 'real-hy2'
         run: docker exec smoke test -s /data/cert/server.crt
 
       - name: Smoke test (vls-ws HTTP)

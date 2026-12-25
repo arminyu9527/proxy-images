@@ -5,10 +5,10 @@
 | 镜像 | 核心 | 协议 | 默认端口 |
 | --- | --- | --- | --- |
 | `real-hy2` | sing-box | VLESS + Vision + Reality；Hysteria2 | TCP 443（Reality）、UDP 443（Hysteria2） |
-| `xhp-tls` | Xray-core（≥ 26.2） | VLESS + XHTTP + TLS | TCP 8443 |
+| `xhp-tls` | Xray-core（≥ 26） | VLESS + XHTTP（明文 HTTP，TLS 由平台/Cloudflare 提供） | TCP 8443（HTTP） |
 | `vls-ws` | Xray-core（≥ 26）+ Caddy + 可选 cloudflared | VLESS + WebSocket（明文 HTTP，TLS 由平台/Cloudflare 提供）+ 静态页面 | TCP 8080（HTTP） |
 
-sing-box 没有 XHTTP 传输，所以 `xhp-tls` 使用 Xray。Hysteria2 与 XHTTP+TLS 需要证书，这两个镜像共用同一份自签名证书生成脚本（`common/gen-cert.sh`），容器首次启动时生成，私钥不进镜像。`vls-ws` 不生成证书，适合只能暴露 HTTP 端口的平台。
+sing-box 没有 XHTTP 传输，所以 `xhp-tls` 使用 Xray。只有 `real-hy2`（Hysteria2）需要证书，它在容器首次启动时用 `common/gen-cert.sh` 生成自签名证书，私钥不进镜像。`xhp-tls` 与 `vls-ws` 都不生成证书、不做 TLS，适合 TLS 由平台/Cloudflare 终结、容器只需暴露 HTTP 端口的场景。
 
 ## 发布
 
@@ -18,7 +18,7 @@ sing-box 没有 XHTTP 传输，所以 `xhp-tls` 使用 Xray。Hysteria2 与 XHTT
    - `singbox_version`：不带 `v` 的版本号，`latest` 为最新 release（real-hy2 用）
    - `xray_version`：不带 `v` 的版本号，`latest` 为最新 release（xhp-tls、vls-ws 用）
    - `cloudflared_version`：`latest` 或具体版本号如 `2026.12.2`（vls-ws 用）
-3. 每个镜像先构建 amd64 并启动烟测（容器必须在运行、日志含 `vless://` 链接、`/data/links.txt` 非空；real-hy2/xhp-tls 另检查证书已生成；vls-ws 另检查静态页能打开、WS 路径由 Xray 应答），通过后才构建并推送 amd64+arm64。镜像 tag：`latest` 与核心版本号（vls-ws 用 Xray 版本号）。
+3. 每个镜像先构建 amd64 并启动烟测（容器必须在运行、日志含 `vless://` 链接、`/data/links.txt` 非空；real-hy2 另检查证书已生成；vls-ws 另检查静态页能打开、WS 路径由 Xray 应答），通过后才构建并推送 amd64+arm64。镜像 tag：`latest` 与核心版本号（vls-ws 用 Xray 版本号）。
 4. 首次发布后包默认私有；需要匿名拉取时，在 GitHub 的包设置里改为 Public。
 
 ## 运行
@@ -31,11 +31,13 @@ docker run -d --name real-hy2 --restart unless-stopped \
 docker logs real-hy2          # 或 docker exec real-hy2 cat /data/links.txt
 docker run -d --name xhp-tls --restart unless-stopped \
   -p 8443:8443/tcp \
-  -e SERVER_ADDR=<服务器IP或域名> -v xhp-tls-data:/data \
+  -e SERVER_ADDR=<平台分配的域名> -v xhp-tls-data:/data \
   ghcr.io/<owner>/xhp-tls:latest
 ```
 
-启动日志（以及 `/data/links.txt`）会打印可直接导入客户端的分享链接。`vls-ws` 的运行方式见下一节。
+启动日志（以及 `/data/links.txt`）会打印可直接导入客户端的分享链接。
+
+`xhp-tls` 容器里只有明文 HTTP 的 XHTTP，需要平台/Cloudflare 等在前面终结 TLS。分享链接里的域名、端口和是否 TLS 由 `SERVER_ADDR`、`PUBLIC_PORT`（默认 `443`）、`PUBLIC_TLS`（默认 `1`）决定，含义与 `vls-ws` 相同；直连明文端口时用 `PUBLIC_PORT=8443 PUBLIC_TLS=0`。`vls-ws` 的运行方式见下一节。
 
 ## vls-ws：只能暴露 HTTP 端口的平台 / cloudflared
 
@@ -85,20 +87,19 @@ Xray 26 对 WebSocket 传输每次启动会打印一条“已弃用、可能被�
 | `WS_PATH` | vls-ws | WebSocket 路径，以 `/` 开头且至少一个字符；未设置则随机生成 |
 | `CLOUDFLARED` | vls-ws | `off`（默认）/ `token` / `quick` |
 | `CF_TUNNEL_TOKEN` | vls-ws | `CLOUDFLARED=token` 时必填；只通过环境变量交给 cloudflared，不写入 `/data` |
-| `PUBLIC_PORT` / `PUBLIC_TLS` | vls-ws | 分享链接里的端口与是否 TLS，默认 `443` / `1`；`quick` 模式忽略 |
+| `PUBLIC_PORT` / `PUBLIC_TLS` | xhp-tls、vls-ws | 分享链接里的端口与是否 TLS，默认 `443` / `1`；vls-ws 的 `quick` 模式忽略 |
 | `LISTEN_ADDR` | real-hy2、xhp-tls | 默认 `::`；容器不支持 IPv6 绑定时设为 `0.0.0.0`。vls-ws 不使用 |
 | `LOG_LEVEL` | 全部 | real-hy2 默认 `warn`；xhp-tls、vls-ws 默认 `warning` |
-| `CERT_CN` | real-hy2、xhp-tls | 证书 CN，默认 `localhost` |
-| `CERT_SAN` | real-hy2、xhp-tls | 额外 SAN，如 `DNS:a.com,IP:1.2.3.4` |
-| `CERT_DAYS` | real-hy2、xhp-tls | 证书有效天数，默认 `3650` |
+| `CERT_CN` | real-hy2 | 证书 CN，默认 `localhost` |
+| `CERT_SAN` | real-hy2 | 额外 SAN，如 `DNS:a.com,IP:1.2.3.4` |
+| `CERT_DAYS` | real-hy2 | 证书有效天数，默认 `3650` |
 
 未设置的 UUID / 密钥 / 路径在首次启动时随机生成并保存在 `/data/state.env`，所以必须挂卷 `/data`，重建容器后才能保持不变。环境变量优先于 state 文件。
 
-## 证书（real-hy2、xhp-tls）
+## 证书（real-hy2）
 
 - 自签 ECDSA P-256，首次启动生成于 `/data/cert`（`server.crt` / `server.key`）。
-- 客户端必须钉证书指纹，日志与分享链接里已带：VLESS 用 `pcs`，Hysteria2 用 `pinSHA256`。不能用 `allowInsecure`（Xray ≥ 26.2 已删除）。
-- 共用一张证书：两个容器都加 `-v proxy-cert:/data/cert`。
+- 客户端必须钉证书指纹，日志与分享链接里已带 Hysteria2 的 `pinSHA256`。
 - 换证书：删除卷内 `server.crt` / `server.key` 后重启容器。
 - 自带证书：把证书与私钥以这两个文件名放入 `/data/cert`，已存在则不会生成。
 

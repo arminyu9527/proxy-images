@@ -10,7 +10,7 @@ RUN apk add --no-cache curl unzip \
  && chmod +x /usr/local/bin/xray
 
 FROM alpine:3.25
-RUN apk add --no-cache ca-certificates flock jq openssl
+RUN apk add --no-cache ca-certificates jq openssl
 COPY --from=fetch /usr/local/bin/xray /usr/local/bin/xray
 COPY common/ /opt/proxy/common/
 COPY xhp-tls/entrypoint.sh /opt/proxy/xhp-tls/entrypoint.sh
