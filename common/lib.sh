@@ -6,7 +6,7 @@ CONFIG_FILE="$DATA_DIR/config.json"
 CERT_DIR="${CERT_DIR:-$DATA_DIR/cert}"
 CERT_FILE="$CERT_DIR/server.crt"
 KEY_FILE="$CERT_DIR/server.key"
-CERT_CN="${CERT_CN:-localhost}"
+CERT_CN="${CERT_CN:-cn.bing.com}"
 CERT_DAYS="${CERT_DAYS:-3650}"
 LISTEN_ADDR="${LISTEN_ADDR:-::}"
 if [ -z "${SERVER_ADDR:-}" ]; then

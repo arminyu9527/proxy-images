@@ -98,7 +98,7 @@ Xray 26 对 WebSocket 传输每次启动会打印一条“已弃用、可能被�
 | `PUBLIC_PORT` / `PUBLIC_TLS` | xhp-tls、vls-ws | 分享链接里的端口与是否 TLS，默认 `443` / `1`；vls-ws 的 `quick` 模式忽略 |
 | `LISTEN_ADDR` | real-hy2、hy2、xhp-tls | 默认 `::`；容器不支持 IPv6 绑定时设为 `0.0.0.0`。vls-ws 不使用 |
 | `LOG_LEVEL` | 全部 | real-hy2、hy2 默认 `warn`；xhp-tls、vls-ws 默认 `warning` |
-| `CERT_CN` | real-hy2、hy2 | 证书 CN，默认 `localhost`；hy2 链接里的 `sni` 取这个值 |
+| `CERT_CN` | real-hy2、hy2 | 证书 CN，默认 `cn.bing.com`；real-hy2、hy2 链接里的 `sni` 取这个值；证书 SAN 始终额外包含 `localhost` 和 `127.0.0.1` |
 | `CERT_SAN` | real-hy2、hy2 | 额外 SAN，如 `DNS:a.com,IP:1.2.3.4` |
 | `CERT_DAYS` | real-hy2、hy2 | 证书有效天数，默认 `3650` |
 

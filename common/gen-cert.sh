@@ -1,6 +1,6 @@
 #!/bin/sh
 # Create a generic self-signed certificate (ECDSA P-256) unless one already exists.
-# Env: CERT_DIR (default /data/cert), CERT_CN (default localhost), CERT_SAN (extra SANs, e.g. "DNS:a.com,IP:1.2.3.4"), CERT_DAYS (default 3650).
+# Env: CERT_DIR (default /data/cert), CERT_CN (default cn.bing.com), CERT_SAN (extra SANs, e.g. "DNS:a.com,IP:1.2.3.4"), CERT_DAYS (default 3650).
 set -eu
 umask 077
 . "$(dirname "$0")/lib.sh"
