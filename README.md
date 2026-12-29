@@ -42,7 +42,7 @@ docker run -d --name xhp-tls --restart unless-stopped \
 
 启动日志（以及 `/data/links.txt`）会打印可直接导入客户端的分享链接。
 
-`hy2` 只跑 Hysteria2，需要放行 UDP 端口（平台没有 UDP 就用不了）。服务端用自签名证书，分享链接带 `insecure=1`，客户端不校验证书，所以证书重新生成后链接依然可用；日志里同时给出证书 SHA-256，想钉证书就在链接后追加 `&pinSHA256=<指纹>`。`insecure=1` 意味着客户端不会发现中间人，只在你接受这一点时使用。
+`hy2` 只跑 Hysteria2，需要放行 UDP 端口（平台没有 UDP 就用不了）。服务端用自签名证书，分享链接带 `insecure=1`，客户端不校验证书，所以证书重新生成后链接依然可用；未通过认证的 HTTP/3 请求（比如被主动探测）默认会被代理到 `https://news.ycombinator.com/`，可用 `MASQUERADE_URL` 换成别的站或设为 `off`。日志里同时给出证书 SHA-256，想钉证书就在链接后追加 `&pinSHA256=<指纹>`。`insecure=1` 意味着客户端不会发现中间人，只在你接受这一点时使用。
 
 `xhp-tls` 容器里只有明文 HTTP 的 XHTTP，需要平台/Cloudflare 等在前面终结 TLS。分享链接里的域名、端口和是否 TLS 由 `SERVER_ADDR`、`PUBLIC_PORT`（默认 `443`）、`PUBLIC_TLS`（默认 `1`）决定，含义与 `vls-ws` 相同；直连明文端口时用 `PUBLIC_PORT=8443 PUBLIC_TLS=0`。`vls-ws` 的运行方式见下一节。
 
@@ -88,6 +88,7 @@ Xray 26 对 WebSocket 传输每次启动会打印一条“已弃用、可能被�
 | `REALITY_SNI` | real-hy2 | 默认 `www.cloudflare.com`（同时作为握手目标 `:443`） |
 | `REALITY_PORT` / `HY2_PORT` | real-hy2 | 默认 `443` / `443`（TCP 与 UDP 互不冲突） |
 | `HY2_PORT` | hy2 | 默认 `443`（UDP） |
+| `MASQUERADE_URL` | hy2 | HTTP/3 伪装：未通过认证的请求会被反向代理到这个地址（`Host` 会改写成目标站），默认 `https://news.ycombinator.com/`；填 `off` 关闭（此时返回 404 页面）。只接受 `http://` / `https://` 地址，容器需要能访问该站 |
 | `XHTTP_PORT` | xhp-tls | 默认 `8443` |
 | `XHTTP_PATH` | xhp-tls | 以 `/` 开头；未设置则随机生成 |
 | `PORT` | vls-ws | Caddy 对外 HTTP 端口，默认 `8080` |
